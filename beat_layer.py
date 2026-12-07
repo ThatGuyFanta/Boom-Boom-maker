@@ -9,7 +9,7 @@ The original audio is kept (optionally ducked) and new kicks are placed on its g
 from __future__ import annotations
 
 import numpy as np
-from scipy.signal import stft, resample_poly, butter, sosfilt
+from scipy.signal import stft, resample_poly, butter, sosfilt, fftconvolve
 from math import gcd
 
 from audio_engine import ensure_stereo, DEFAULT_SR
@@ -125,45 +125,95 @@ def load_track(path: str, target_sr: int = DEFAULT_SR) -> np.ndarray:
 
 
 def detect_tempo_and_phase(audio: np.ndarray, sr: int) -> tuple[float, float]:
-    """Return (bpm, first_beat_seconds). BPM searched in 100–350."""
-    mono = audio.mean(axis=1) if audio.ndim == 2 else audio
+    """Estimate tempo and the first beat using spectral onset strength.
+
+    Uses FFT autocorrelation (fast for full songs), checks common half/double
+    tempo interpretations, then searches beat phase against local onset peaks.
+    Returns (BPM, first_beat_seconds).
+    """
+    mono = audio.mean(axis=1) if audio.ndim == 2 else np.asarray(audio)
+    if len(mono) < sr * 2:
+        raise ValueError("Track is too short to detect a reliable beat grid.")
+
     if sr != ANALYSIS_SR:
         g = gcd(sr, ANALYSIS_SR)
         mono = resample_poly(mono, ANALYSIS_SR // g, sr // g).astype(np.float32)
-    _, _, Z = stft(mono, fs=ANALYSIS_SR, nperseg=1024, noverlap=1024 - HOP)
-    mag = np.abs(Z)
-    flux = np.maximum(np.diff(mag, axis=1), 0).sum(axis=0)
-    flux = np.concatenate([[0.0], flux])
-    flux = flux - flux.mean()
-    flux = np.maximum(flux, 0)
+
+    # Spectral flux emphasizes new attacks rather than sustained loud sections.
+    _, _, z = stft(
+        mono, fs=ANALYSIS_SR, nperseg=2048,
+        noverlap=2048 - HOP, boundary="zeros"
+    )
+    mag = np.abs(z)
+    flux = np.maximum(np.diff(mag, axis=1), 0.0).sum(axis=0)
+    flux = np.pad(flux, (1, 0))
+    if len(flux) < 8 or not np.any(flux > 0):
+        raise ValueError("Could not find enough transients to detect a beat.")
+
+    # Remove slow changes in loudness and normalize the onset envelope.
+    smooth_n = max(3, int((ANALYSIS_SR / HOP) * 0.8))
+    kernel = np.ones(smooth_n, dtype=np.float64) / smooth_n
+    baseline = np.convolve(flux, kernel, mode="same")
+    onset = np.maximum(flux - baseline, 0.0)
+    onset = onset / (np.max(onset) + 1e-12)
+
     frame_rate = ANALYSIS_SR / HOP
+    ac = fftconvolve(onset, onset[::-1], mode="full")[len(onset) - 1:]
+    ac /= np.maximum(ac[0], 1e-12)
 
-    ac = np.correlate(flux, flux, mode="full")[len(flux) - 1:]
-    lo = int(frame_rate * 60.0 / MAX_BPM)
-    hi = int(frame_rate * 60.0 / MIN_BPM) + 1
-    hi = min(hi, len(ac) - 1)
-    lags = np.arange(lo, hi)
-    best_lag = lags[np.argmax(ac[lo:hi])]
-    bpm = 60.0 * frame_rate / best_lag
-    while bpm < MIN_BPM:
-        bpm *= 2
-    while bpm > MAX_BPM:
-        bpm /= 2
+    min_lag = max(1, int(frame_rate * 60.0 / MAX_BPM))
+    max_lag = min(len(ac) - 1, int(frame_rate * 60.0 / MIN_BPM) + 1)
+    if max_lag <= min_lag:
+        raise ValueError("Track is too short for tempo analysis.")
 
-    frame_times = np.arange(len(flux)) / frame_rate
+    lag = min_lag + int(np.argmax(ac[min_lag:max_lag]))
+    raw_bpm = 60.0 * frame_rate / lag
+
+    # Tempo trackers often lock to half-time or double-time. Compare those
+    # interpretations with the actual onset alignment before choosing one.
+    candidates = set()
+    for base in (raw_bpm, raw_bpm * 0.5, raw_bpm * 2.0):
+        for delta in np.arange(-2.0, 2.01, 0.1):
+            value = base + delta
+            if MIN_BPM <= value <= MAX_BPM:
+                candidates.add(round(float(value), 3))
+
+    frame_times = np.arange(len(onset)) / frame_rate
     duration = frame_times[-1]
-    best = (-1.0, bpm, 0.0)
-    for cand in np.arange(bpm - 3.0, bpm + 3.0 + 1e-9, 0.1):
-        if not (MIN_BPM <= cand <= MAX_BPM):
-            continue
-        period_s = 60.0 / cand
-        for off in np.linspace(0.0, period_s, 64, endpoint=False):
-            times = np.arange(off, duration, period_s)
-            score = np.interp(times, frame_times, flux).sum()
-            if score > best[0]:
-                best = (score, float(cand), float(off))
-    _, bpm, first_beat = best
-    return float(bpm), float(first_beat)
+    best_score, best_bpm, best_phase = -1.0, float(raw_bpm), 0.0
+
+    for candidate in candidates:
+        period = 60.0 / candidate
+        # A phase sweep at ~5 ms resolution; score a small neighborhood around
+        # each expected beat so STFT windowing does not cause a timing bias.
+        phase_count = max(32, int(period * frame_rate * 40))
+        phases = np.linspace(0.0, period, phase_count, endpoint=False)
+        for phase in phases:
+            beat_times = np.arange(phase, duration, period)
+            if len(beat_times) < 8:
+                continue
+            frame_pos = beat_times * frame_rate
+            center = np.rint(frame_pos).astype(int)
+            radius = max(1, int(0.035 * frame_rate))
+            local = []
+            for idx in center:
+                lo = max(0, idx - radius)
+                hi = min(len(onset), idx + radius + 1)
+                local.append(float(np.max(onset[lo:hi])) if hi > lo else 0.0)
+            score = float(np.mean(local))
+            # Small autocorrelation prior avoids selecting a coincidental grid.
+            beat_lag = max(1, int(round(period * frame_rate)))
+            prior = float(ac[beat_lag]) if beat_lag < len(ac) else 0.0
+            score *= 0.85 + 0.15 * np.sqrt(max(prior, 0.0))
+            if score > best_score:
+                best_score, best_bpm, best_phase = score, candidate, float(phase)
+
+    # STFT novelty rises slightly before the transient because each analysis
+    # window is centered around its frame. Compensate that windowing lead so
+    # the generated kick lands on the audible attack, not ahead of it.
+    phase_compensation = 0.035
+    best_phase = (best_phase + phase_compensation) % (60.0 / best_bpm)
+    return float(best_bpm), float(best_phase)
 
 
 def suggest_style(bpm: float) -> str:
@@ -183,24 +233,40 @@ def suggest_style(bpm: float) -> str:
     return "Hard Techno"
 
 
-def _duck_envelope(n: int, sr: int, hit_times: list[float], amount: float, release: float = 0.18) -> np.ndarray:
-    """Simple per-hit ducking envelope (0 = full duck, 1 = no duck)."""
+def _duck_envelope(
+    n: int, sr: int, hit_times: list[float], amount: float,
+    release: float = 0.22, attack_ms: float = 2.0
+) -> np.ndarray:
+    """Fast sidechain dip with a smooth exponential recovery per kick."""
     env = np.ones(n, dtype=np.float32)
-    if amount <= 0.01:
+    if amount <= 0.01 or n <= 0:
         return env
+
     depth = float(np.clip(amount, 0.0, 0.95))
-    rel_samples = max(1, int(release * sr))
+    release_samples = max(1, int(release * sr))
+    attack_samples = max(1, int(attack_ms * sr / 1000.0))
+    decay = np.exp(-1.0 / release_samples)
+
     for t in hit_times:
-        i = int(t * sr)
+        i = int(round(t * sr))
         if i >= n:
             continue
-        # instant dip then exponential-ish return
-        end = min(n, i + rel_samples)
+        i = max(0, i)
+        end = min(n, i + release_samples * 5)
         length = end - i
         if length <= 0:
             continue
-        ramp = np.linspace(1.0 - depth, 1.0, length, dtype=np.float32)
-        env[i:end] = np.minimum(env[i:end], ramp)
+
+        # A short fade avoids clicks, followed by a natural exponential rise.
+        samples = np.arange(length, dtype=np.float32)
+        recovery = 1.0 - depth * np.power(decay, samples)
+        if attack_samples > 1:
+            fade = np.minimum(samples / attack_samples, 1.0)
+            curve = 1.0 - (1.0 - recovery) * fade
+        else:
+            curve = recovery
+        env[i:end] = np.minimum(env[i:end], curve)
+
     return env
 
 

@@ -75,11 +75,24 @@ def synthesize_kick(p: KickParams, sr: int = DEFAULT_SR, seed: int = 1) -> np.nd
 
     rng = np.random.default_rng(seed)
     if p.noise_level > 0:
-        y += p.noise_level * rng.standard_normal(n) * np.exp(-t / 0.012)
+        # Very short filtered-feeling noise burst adds attack without a long hiss.
+        noise_env = np.exp(-t / 0.009)
+        noise = rng.standard_normal(n)
+        noise = np.concatenate(([noise[0]], np.diff(noise)))
+        y += p.noise_level * noise * noise_env * 0.35
+
     if p.click_level > 0:
-        y += p.click_level * np.sin(2 * np.pi * p.click_freq * t) * np.exp(-t / 0.004)
+        click_env = np.exp(-t / 0.0035)
+        click = np.sin(2 * np.pi * p.click_freq * t)
+        # A little upper harmonic makes the transient read on small speakers.
+        click += 0.22 * np.sin(2 * np.pi * min(p.click_freq * 1.9, sr * 0.45) * t)
+        y += p.click_level * click * click_env
+
     if p.tok_level > 0:
-        y += p.tok_level * np.sin(2 * np.pi * 1800.0 * t) * np.exp(-t / 0.012)
+        # Short downward pitch movement gives the tok layer more impact.
+        tok_freq = 2600.0 * np.exp(-t / 0.006) + 900.0
+        tok_phase = 2.0 * np.pi * np.cumsum(tok_freq) / sr
+        y += p.tok_level * np.sin(tok_phase) * np.exp(-t / 0.010)
 
     return (y * p.gain).astype(np.float32)
 
