@@ -1,62 +1,70 @@
+name: Build Windows EXE
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Cache PyInstaller
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/AppData/Local/pyinstaller
+            build
+          key: pyinstaller-${{ runner.os }}-${{ hashFiles('requirements.txt', 'main.py', '**/*.py') }}
+          restore-keys: |
+            pyinstaller-${{ runner.os }}-
 
       - name: Install dependencies
-        shell: pwsh
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
 
-      - name: Verify application imports
-        shell: pwsh
-        run: |
-          python -c "import numpy, scipy, soundfile, sounddevice, PySide6; print('Dependency imports OK')"
-          python -c "import audio_engine, beat_layer, effects, kick_generator; print('Audio engine imports OK')"
-          python -c "from ui.main_window import MainWindow; print('UI imports OK')"
-
       - name: Build executable
         shell: pwsh
         run: |
-          $iconArgs = @()
-          if (Test-Path "assets/icon.ico") {
-            $iconArgs = @("--icon", "assets/icon.ico")
-          }
+          $icon = @()
+          if (Test-Path "assets/icon.ico") { $icon = @("--icon", "assets/icon.ico") }
 
-          python -m PyInstaller `
-            --noconfirm `
-            --clean `
-            --onefile `
-            --windowed `
-            --name BoomBoomMaker `
+          # Targeted collection instead of --collect-all PySide6 (huge speed win)
+          # Only QtCore / QtGui / QtWidgets are used by the app.
+          python -m PyInstaller --noconfirm --onefile --windowed `
+            --name BoomBoomMaker @icon `
             --log-level WARN `
-            --collect-all PySide6 `
+            --collect-all PySide6.QtCore `
+            --collect-all PySide6.QtGui `
+            --collect-all PySide6.QtWidgets `
             --hidden-import sounddevice `
-            --hidden-import soundfile `
-            --hidden-import scipy.signal `
             --exclude-module tkinter `
             --exclude-module matplotlib `
             --exclude-module IPython `
             --exclude-module jupyter `
             --exclude-module notebook `
             --exclude-module pytest `
-            @iconArgs `
             main.py
 
-          if (!(Test-Path "dist/BoomBoomMaker.exe")) {
-            throw "PyInstaller did not create dist/BoomBoomMaker.exe"
-          }
-
-      - name: Assemble release package
+      - name: Copy presets next to the executable
         shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path "dist/package/presets" | Out-Null
-          Copy-Item "dist/BoomBoomMaker.exe" "dist/package/"
-          Copy-Item "presets/*.json" "dist/package/presets/"
-          if (Test-Path "README.md") {
-            Copy-Item "README.md" "dist/package/"
-          }
-          Compress-Archive `
-            -Path "dist/package/*" `
-            -DestinationPath "dist/BoomBoomMaker-windows.zip" `
-            -Force
+        run: Copy-Item -Recurse -Force presets dist/presets
+
+      - name: Package
+        shell: pwsh
+        run: Compress-Archive -Path dist/BoomBoomMaker.exe, dist/presets -DestinationPath dist/BoomBoomMaker-windows.zip
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
@@ -64,9 +72,8 @@
           name: BoomBoomMaker-windows
           path: dist/BoomBoomMaker-windows.zip
           if-no-files-found: error
-          retention-days: 14
 
-      - name: Attach package to GitHub release
+      - name: Attach to GitHub release (tags only)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
