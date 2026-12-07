@@ -11,17 +11,29 @@ if not exist .venv (
 )
 call .venv\Scripts\activate.bat || goto :error
 
-echo [2/4] Installing dependencies...
-python -m pip install --upgrade pip || goto :error
+echo [2/4] Installing / updating dependencies...
+python -m pip install --upgrade pip >nul
 python -m pip install -r requirements.txt || goto :error
 
 echo [3/4] Building executable with PyInstaller...
 set ICON_ARG=
 if exist assets\icon.ico set ICON_ARG=--icon assets\icon.ico
-python -m PyInstaller --noconfirm --clean --onefile --windowed ^
+
+REM Targeted collection (much faster than --collect-all PySide6)
+REM Only QtCore / QtGui / QtWidgets are used.
+python -m PyInstaller --noconfirm --onefile --windowed ^
     --name BoomBoomMaker %ICON_ARG% ^
-    --collect-all PySide6 ^
+    --log-level WARN ^
+    --collect-all PySide6.QtCore ^
+    --collect-all PySide6.QtGui ^
+    --collect-all PySide6.QtWidgets ^
     --hidden-import sounddevice ^
+    --exclude-module tkinter ^
+    --exclude-module matplotlib ^
+    --exclude-module IPython ^
+    --exclude-module jupyter ^
+    --exclude-module notebook ^
+    --exclude-module pytest ^
     main.py || goto :error
 
 echo [4/4] Copying presets next to the executable...

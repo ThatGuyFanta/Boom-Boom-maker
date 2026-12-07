@@ -13,15 +13,16 @@ No internet connection, no paid APIs, no subscriptions.
   plus full pitch & volume envelope editors, zaag/saw blend, metallic FM, click, noise and tok.
 - **Zaag kick generator** – dedicated rawstyle-style sawtooth blending and related controls.
 - **Kick randomizer** – one-click randomization of kick parameters (and pattern randomness with seed).
-- **Layer multiple kicks together** – Hardstyle Layer tool: import a track (MP3/WAV), detect tempo
-  & beats, then layer generated kicks/rolls on top while keeping the original.
+- **AI Style Converter** – import any song (MP3/WAV/FLAC), auto-detect tempo & beats, then
+  convert it into Hardstyle, Rawstyle, Gabber, Uptempo, Frenchcore, Hardcore or Hard Techno.
+  Adds matching kicks + rolls, ducks the original under the new kicks, and can add grit.
 - **More effects**, including clipping, saturation, screech-capable distortion/bitcrush, EQ,
   compressor, transient shaper, delay and reverb.
 - **Preview kicks** (and patterns/songs) before exporting.
 - **Save and load custom presets** (kick + effects as JSON) and full projects.
 - **MP3 and WAV export** – choose .wav or .mp3 when saving kicks, patterns, songs or layered mixes (MP3 requires ffmpeg on PATH).
 - **Song arranger** – multi-track grid to place patterns and imported samples, then export the mix.
-- **Boom Boom pattern generator** – BPM 100–300, bars, density, accelerating rolls, randomness + seed.
+- **Boom Boom pattern generator** – BPM 100–350, bars, density, accelerating rolls, randomness + seed.
 
 ## Requirements
 

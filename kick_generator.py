@@ -192,7 +192,7 @@ def style_effects(name: str) -> EffectsSettings:
 @dataclass
 class PatternSpec:
     style: str = "Hardstyle Euphoric"
-    bpm: float = 150.0          # 100..300
+    bpm: float = 150.0          # 100..350
     bars: int = 4
     density: float = 0.25       # chance of ghost hits between template steps
     roll_chance: float = 0.5    # chance a bar ends with an accelerating kick roll
@@ -519,5 +519,158 @@ STYLE_PRESETS.update({
         "bpm": 147, "steps": [0, 8], "density": 0.2,
         "kick": dict(start_freq=813, end_freq=45, pitch_time=0.027, tail=0.39, sub_level=0.4, click_level=0.23, tok_level=0.23),
         "fx": dict(drive=0.27, clip=0.92, saturation=0.25, eq_low=2.3, bits=16, eq_high=1.8),
+    },
+})
+
+# Extra Slow-tempo + Uptempo presets
+STYLE_PRESETS.update({
+    "Slow Hardstyle": {
+        "bpm": 135, "steps": [0, 4, 8, 12], "density": 0.15,
+        "kick": dict(start_freq=850, end_freq=42, pitch_time=0.045, tail=0.55, sub_level=0.7, click_level=0.2, attack_ms=1.2),
+        "fx": dict(drive=0.35, clip=0.92, saturation=0.2, eq_low=5.0, eq_high=-1.5, reverb_size=0.25, reverb_mix=0.06),
+    },
+    "Deep Industrial": {
+        "bpm": 128, "steps": [0, 8], "density": 0.1,
+        "kick": dict(start_freq=600, end_freq=38, pitch_time=0.07, tail=0.7, sub_level=0.85, noise_level=0.12, click_level=0.15),
+        "fx": dict(drive=0.25, clip=0.94, saturation=0.15, eq_low=6.0, bits=14, reverb_size=0.35, reverb_mix=0.1),
+    },
+    "Early Hardstyle": {
+        "bpm": 140, "steps": [0, 4, 8, 12], "density": 0.2,
+        "kick": dict(start_freq=950, end_freq=48, pitch_time=0.04, tail=0.45, click_level=0.28, sub_level=0.4),
+        "fx": dict(drive=0.4, clip=0.9, saturation=0.25, eq_low=4.0, eq_mid=-1.5),
+    },
+    "Slow Raw": {
+        "bpm": 138, "steps": [0, 6, 8, 14], "density": 0.25,
+        "kick": dict(start_freq=780, end_freq=50, pitch_time=0.05, tail=0.4, saw_mix=0.45, click_level=0.22, sub_level=0.3),
+        "fx": dict(drive=0.55, clip=0.9, saturation=0.35, bits=14, eq_low=3.5, eq_high=1.5),
+    },
+    "Heavy Sub Kick": {
+        "bpm": 130, "steps": [0, 8], "density": 0.08,
+        "kick": dict(start_freq=420, end_freq=36, pitch_time=0.09, tail=0.85, sub_level=0.95, click_level=0.08, length=1.1),
+        "fx": dict(drive=0.15, clip=0.96, saturation=0.1, eq_low=7.0, eq_high=-2.0),
+    },
+    "Doomstyle": {
+        "bpm": 125, "steps": [0, 4, 8, 12], "density": 0.12,
+        "kick": dict(start_freq=700, end_freq=40, pitch_time=0.06, tail=0.65, sub_level=0.75, noise_level=0.18, fm_amount=0.4),
+        "fx": dict(drive=0.5, clip=0.88, saturation=0.4, eq_low=4.5, bits=12, reverb_mix=0.08),
+    },
+    "Uptempo Classic": {
+        "bpm": 200, "steps": [0, 2, 4, 6, 8, 10, 12, 14], "density": 0.25,
+        "kick": dict(start_freq=1300, end_freq=62, pitch_time=0.018, tail=0.16, click_level=0.35, attack_ms=0.3),
+        "fx": dict(drive=0.45, clip=0.9, saturation=0.25, comp_ratio=5.5, eq_high=1.5),
+    },
+    "Euphoric Uptempo 2": {
+        "bpm": 195, "steps": [0, 4, 6, 8, 12, 14], "density": 0.3,
+        "kick": dict(start_freq=1150, end_freq=55, pitch_time=0.022, tail=0.22, click_level=0.32, sub_level=0.15),
+        "fx": dict(drive=0.4, clip=0.91, saturation=0.22, reverb_size=0.28, reverb_mix=0.07, eq_low=2.5),
+    },
+    "Raw Uptempo": {
+        "bpm": 205, "steps": [0, 3, 6, 8, 11, 14], "density": 0.35,
+        "kick": dict(start_freq=1100, end_freq=58, pitch_time=0.02, tail=0.15, saw_mix=0.55, click_level=0.3, fm_amount=0.2),
+        "fx": dict(drive=0.7, clip=0.87, saturation=0.45, bits=13, eq_high=2.8),
+    },
+    "Frenchcore Classic": {
+        "bpm": 210, "steps": [0, 2, 4, 6, 8, 10, 12, 14], "density": 0.4,
+        "kick": dict(start_freq=1600, end_freq=85, pitch_time=0.012, tail=0.09, click_level=0.45, tok_level=0.25),
+        "fx": dict(drive=0.85, clip=0.86, saturation=0.5, bits=12, eq_high=3.0),
+    },
+    "Speedcore Edge": {
+        "bpm": 230, "steps": [0, 2, 4, 6, 8, 10, 12, 14], "density": 0.45,
+        "kick": dict(start_freq=1800, end_freq=95, pitch_time=0.009, tail=0.07, click_level=0.5, tok_level=0.35, length=0.22),
+        "fx": dict(drive=0.95, clip=0.84, saturation=0.55, bits=10, eq_high=3.5),
+    },
+    "Happy Uptempo": {
+        "bpm": 190, "steps": [0, 4, 8, 12], "density": 0.2,
+        "kick": dict(start_freq=1250, end_freq=60, pitch_time=0.02, tail=0.2, click_level=0.28, sub_level=0.1),
+        "fx": dict(drive=0.35, clip=0.92, saturation=0.18, reverb_size=0.3, reverb_mix=0.09, eq_low=2.0),
+    },
+    "Industrial Uptempo": {
+        "bpm": 185, "steps": [0, 3, 8, 11], "density": 0.28,
+        "kick": dict(start_freq=1050, end_freq=52, pitch_time=0.025, tail=0.18, saw_mix=0.3, noise_level=0.15, click_level=0.25),
+        "fx": dict(drive=0.65, clip=0.88, saturation=0.4, bits=12, eq_mid=1.5, eq_high=2.0),
+    },
+    "Tok Uptempo": {
+        "bpm": 200, "steps": [0, 4, 6, 8, 12, 14], "density": 0.35,
+        "kick": dict(start_freq=2000, end_freq=160, pitch_time=0.01, tail=0.1, length=0.28, tok_level=0.55, click_level=0.4),
+        "fx": dict(drive=0.5, clip=0.9, eq_high=2.8, bits=14),
+    },
+    "Hard Techno Fast": {
+        "bpm": 155, "steps": [0, 4, 8, 12], "density": 0.18,
+        "kick": dict(start_freq=900, end_freq=48, pitch_time=0.035, tail=0.35, sub_level=0.5, click_level=0.22),
+        "fx": dict(drive=0.45, clip=0.91, saturation=0.25, eq_low=4.5, bits=15),
+    },
+    "Slow Techno Kick": {
+        "bpm": 132, "steps": [0, 8], "density": 0.1,
+        "kick": dict(start_freq=550, end_freq=40, pitch_time=0.065, tail=0.6, sub_level=0.8, click_level=0.12, noise_level=0.08),
+        "fx": dict(drive=0.3, clip=0.93, saturation=0.18, eq_low=5.5, reverb_size=0.2, reverb_mix=0.05),
+    },
+})
+
+# Lekker / Faces / Yokshiko inspired presets
+STYLE_PRESETS.update({
+    "Lekker Classic": {
+        "bpm": 150, "steps": [0, 4, 8, 12], "density": 0.22,
+        "kick": dict(start_freq=1050, end_freq=48, pitch_time=0.032, tail=0.38, click_level=0.32, sub_level=0.35, attack_ms=0.6),
+        "fx": dict(drive=0.48, clip=0.9, saturation=0.28, eq_low=4.0, eq_mid=-1.8, comp_ratio=4.5),
+    },
+    "Lekker Bounce": {
+        "bpm": 152, "steps": [0, 3, 8, 11], "density": 0.28,
+        "kick": dict(start_freq=980, end_freq=50, pitch_time=0.035, tail=0.34, click_level=0.3, sub_level=0.4, attack_ms=0.8),
+        "fx": dict(drive=0.42, clip=0.91, saturation=0.25, eq_low=4.5, reverb_size=0.18, reverb_mix=0.04),
+    },
+    "Lekker Heavy": {
+        "bpm": 148, "steps": [0, 4, 8, 12], "density": 0.18,
+        "kick": dict(start_freq=920, end_freq=44, pitch_time=0.04, tail=0.48, sub_level=0.55, click_level=0.25, attack_ms=1.0),
+        "fx": dict(drive=0.55, clip=0.89, saturation=0.32, eq_low=5.0, eq_mid=-2.0, bits=15),
+    },
+    "Lekker Reverse": {
+        "bpm": 150, "steps": [0, 4, 8, 12], "density": 0.2,
+        "kick": dict(start_freq=1100, end_freq=52, pitch_time=0.028, tail=0.3, click_level=0.38, sub_level=0.25, saw_mix=0.15),
+        "fx": dict(drive=0.5, clip=0.9, saturation=0.3, eq_low=3.5, eq_high=1.2),
+    },
+    "Faces Raw": {
+        "bpm": 155, "steps": [0, 6, 8, 14], "density": 0.32,
+        "kick": dict(start_freq=880, end_freq=55, pitch_time=0.03, tail=0.22, saw_mix=0.55, click_level=0.28, noise_level=0.12, fm_amount=0.25),
+        "fx": dict(drive=0.75, clip=0.86, saturation=0.48, bits=12, eq_mid=2.0, eq_high=2.5),
+    },
+    "Faces Industrial": {
+        "bpm": 150, "steps": [0, 4, 8, 12], "density": 0.25,
+        "kick": dict(start_freq=950, end_freq=50, pitch_time=0.033, tail=0.26, saw_mix=0.4, noise_level=0.18, click_level=0.3, fm_amount=0.5),
+        "fx": dict(drive=0.8, clip=0.85, saturation=0.5, bits=11, eq_low=2.5, eq_high=2.8),
+    },
+    "Faces Distorted": {
+        "bpm": 158, "steps": [0, 3, 8, 11], "density": 0.3,
+        "kick": dict(start_freq=1000, end_freq=58, pitch_time=0.025, tail=0.2, saw_mix=0.6, click_level=0.35, tok_level=0.15),
+        "fx": dict(drive=0.88, clip=0.84, saturation=0.55, bits=10, downsample=2, eq_high=3.0),
+    },
+    "Faces Hard": {
+        "bpm": 160, "steps": [0, 4, 8, 12], "density": 0.28,
+        "kick": dict(start_freq=1150, end_freq=60, pitch_time=0.022, tail=0.18, saw_mix=0.45, click_level=0.4, sub_level=0.15),
+        "fx": dict(drive=0.7, clip=0.87, saturation=0.42, bits=13, eq_mid=1.8, eq_high=2.2),
+    },
+    "Yokshiko Sharp": {
+        "bpm": 155, "steps": [0, 6, 8, 14], "density": 0.35,
+        "kick": dict(start_freq=1250, end_freq=62, pitch_time=0.02, tail=0.16, saw_mix=0.65, click_level=0.4, fm_amount=0.35, tok_level=0.2),
+        "fx": dict(drive=0.72, clip=0.87, saturation=0.45, bits=13, eq_high=3.5, eq_mid=2.2),
+    },
+    "Yokshiko Screech": {
+        "bpm": 160, "steps": [0, 4, 8, 12], "density": 0.3,
+        "kick": dict(start_freq=1400, end_freq=70, pitch_time=0.018, tail=0.14, saw_mix=0.7, fm_amount=0.8, fm_ratio=3.2, click_level=0.35),
+        "fx": dict(drive=0.8, clip=0.85, saturation=0.5, bits=12, eq_high=4.0, eq_mid=2.5),
+    },
+    "Yokshiko Raw": {
+        "bpm": 152, "steps": [0, 6, 8, 14], "density": 0.33,
+        "kick": dict(start_freq=1100, end_freq=55, pitch_time=0.024, tail=0.19, saw_mix=0.6, click_level=0.32, noise_level=0.1, fm_amount=0.4),
+        "fx": dict(drive=0.78, clip=0.86, saturation=0.48, bits=12, eq_mid=1.8, eq_high=3.0),
+    },
+    "Yokshiko Uptempo": {
+        "bpm": 200, "steps": [0, 2, 4, 6, 8, 10, 12, 14], "density": 0.38,
+        "kick": dict(start_freq=1350, end_freq=75, pitch_time=0.015, tail=0.11, saw_mix=0.55, click_level=0.42, tok_level=0.25),
+        "fx": dict(drive=0.75, clip=0.86, saturation=0.45, bits=12, eq_high=3.2),
+    },
+    "Yokshiko Metallic": {
+        "bpm": 155, "steps": [0, 4, 8, 12], "density": 0.28,
+        "kick": dict(start_freq=1500, end_freq=68, pitch_time=0.019, tail=0.15, fm_amount=1.1, fm_ratio=3.8, saw_mix=0.35, click_level=0.3),
+        "fx": dict(drive=0.65, clip=0.88, saturation=0.4, eq_mid=3.0, eq_mid_freq=2800, eq_high=2.5),
     },
 })

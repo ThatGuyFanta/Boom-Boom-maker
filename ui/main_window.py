@@ -146,7 +146,7 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self._boom_tab(), "BOOM BOOM")
         self.tabs.addTab(self._song_tab(), "SONG")
         from ui.layer_tab import LayerTab
-        self.tabs.addTab(LayerTab(self), "HARDSTYLE LAYER")
+        self.tabs.addTab(LayerTab(self), "AI STYLE CONVERTER")
         self.tabs.addTab(self._export_tab(), "EXPORT")
         self.statusBar().showMessage("Ready")
 
@@ -219,7 +219,7 @@ class MainWindow(QMainWindow):
         grid.addWidget(QLabel("Style"), 0, 0)
         grid.addWidget(self.boom_style, 0, 1, 1, 2)
 
-        self.bpm_slider = _slider(100, 300, 150)
+        self.bpm_slider = _slider(100, 350, 150)
         self.bpm_label = QLabel("150 BPM")
         self.bpm_slider.valueChanged.connect(self._on_master_bpm)
         self.bars_spin = QSpinBox()
@@ -232,7 +232,7 @@ class MainWindow(QMainWindow):
         self.seed_spin.setRange(1, 999999)
         self.seed_spin.setValue(42)
         rows = [
-            ("BPM (100–300)", self.bpm_slider, self.bpm_label),
+            ("BPM (100–350)", self.bpm_slider, self.bpm_label),
             ("Bars", self.bars_spin, None),
             ("Ghost-hit density", self.density_slider, None),
             ("Kick roll chance", self.roll_slider, None),
@@ -269,7 +269,7 @@ class MainWindow(QMainWindow):
         lay = QVBoxLayout(w)
         top = QHBoxLayout()
         self.song_bpm = QSpinBox()
-        self.song_bpm.setRange(100, 300)
+        self.song_bpm.setRange(100, 350)
         self.song_bpm.setValue(150)
         self.song_bpm.valueChanged.connect(self._on_master_bpm)
         top.addWidget(QLabel("Song BPM"))
