@@ -84,6 +84,40 @@ def write_wav(path: str, audio, sample_rate: int, bit_depth: int = 24) -> None:
         fh.write(raw)
 
 
+def write_mp3(path: str, audio, sample_rate: int, bitrate: str = "192k") -> None:
+    """Write MP3 via temporary WAV + ffmpeg (requires ffmpeg on PATH)."""
+    import subprocess
+    import tempfile
+    import os
+    audio = np.clip(ensure_stereo(audio), -1.0, 1.0)
+    with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
+        tmp_path = tmp.name
+    try:
+        write_wav(tmp_path, audio, sample_rate, bit_depth=16)
+        cmd = [
+            "ffmpeg", "-y", "-i", tmp_path,
+            "-codec:a", "libmp3lame", "-b:a", bitrate,
+            path,
+        ]
+        r = subprocess.run(cmd, capture_output=True, text=True)
+        if r.returncode != 0:
+            raise RuntimeError(f"ffmpeg failed: {r.stderr[-500:] if r.stderr else r.stdout}")
+    finally:
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
+
+
+def write_audio(path: str, audio, sample_rate: int, bit_depth: int = 24) -> None:
+    """Dispatch to WAV or MP3 based on extension."""
+    lower = path.lower()
+    if lower.endswith(".mp3"):
+        write_mp3(path, audio, sample_rate)
+    else:
+        write_wav(path, audio, sample_rate, bit_depth)
+
+
 class AudioEngine:
     """Streams a finished buffer to the default output device with low latency."""
 

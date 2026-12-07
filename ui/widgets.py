@@ -1,12 +1,14 @@
 """Custom widgets: knobs, waveform display and draggable envelope editors."""
 from __future__ import annotations
 
+import math
 from math import log, exp
 
 import numpy as np
 from PySide6.QtCore import Qt, Signal, QPointF, QRectF
-from PySide6.QtGui import QPainter, QPen, QColor, QPainterPath, QBrush, QLinearGradient
-from PySide6.QtWidgets import (QWidget, QDial, QLabel, QVBoxLayout, QGridLayout)
+from PySide6.QtGui import (QPainter, QPen, QColor, QPainterPath, QBrush, QLinearGradient,
+                           QRadialGradient, QConicalGradient)
+from PySide6.QtWidgets import QWidget, QGridLayout
 
 PURPLE = QColor("#b44cff")
 BLUE = QColor("#3ec5ff")
@@ -14,62 +16,136 @@ GRID = QColor("#25252e")
 PANEL = QColor("#0f0f15")
 
 
+def _fmt(v: float, integer: bool = False) -> str:
+    if integer or abs(v) >= 100:
+        return f"{v:.0f}"
+    if abs(v) >= 10:
+        return f"{v:.1f}"
+    return f"{v:.3g}"
+
+
 class Knob(QWidget):
-    """Rotary knob that maps a 0..1000 dial range onto [minimum, maximum]."""
+    """Painted neon rotary knob. Drag up/down (Shift for fine), or scroll to adjust."""
     changed = Signal(float)
-    STEPS = 1000
+    SWEEP = 270.0          # degrees of travel
+    START = 225.0          # angle (deg, CCW from 3 o'clock) where the value is at minimum
 
     def __init__(self, label: str, minimum: float, maximum: float, value: float,
                  integer: bool = False, parent=None):
         super().__init__(parent)
         self._min, self._max = float(minimum), float(maximum)
         self._int = integer
-        self.dial = QDial()
-        self.dial.setRange(0, self.STEPS)
-        self.dial.setNotchesVisible(True)
-        self.dial.setFixedSize(58, 58)
-        self.title = QLabel(label)
-        self.title.setAlignment(Qt.AlignCenter)
-        self.title.setObjectName("knobTitle")
-        self.value_label = QLabel()
-        self.value_label.setAlignment(Qt.AlignCenter)
-        self.value_label.setObjectName("knobValue")
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(2, 2, 2, 2)
-        lay.setSpacing(1)
-        lay.addWidget(self.dial, alignment=Qt.AlignHCenter)
-        lay.addWidget(self.title)
-        lay.addWidget(self.value_label)
+        self._label = label
+        self._t = 0.0
+        self._hover = False
+        self._drag_y: float | None = None
+        self._drag_t0 = 0.0
+        self.setFixedSize(84, 100)
+        self.setCursor(Qt.SizeVerCursor)
+        self.setToolTip(label)
+        self.setMouseTracking(True)
         self.set_value(value, emit=False)
-        self.dial.valueChanged.connect(self._on_dial)
 
-    def _from_pos(self, pos: int) -> float:
-        return self._min + (self._max - self._min) * pos / self.STEPS
-
-    def _to_pos(self, v: float) -> int:
-        if self._max <= self._min:
-            return 0
-        return int(round((v - self._min) / (self._max - self._min) * self.STEPS))
-
+    # value <-> normalised position ---------------------------------------
     def value(self) -> float:
-        v = self._from_pos(self.dial.value())
+        v = self._min + (self._max - self._min) * self._t
         return float(int(round(v))) if self._int else v
 
     def set_value(self, v: float, emit: bool = True) -> None:
-        self.dial.blockSignals(True)
-        self.dial.setValue(self._to_pos(float(v)))
-        self.dial.blockSignals(False)
-        self._update_label()
+        span = self._max - self._min
+        self._t = 0.0 if span <= 0 else min(max((float(v) - self._min) / span, 0.0), 1.0)
+        self.update()
         if emit:
             self.changed.emit(self.value())
 
-    def _update_label(self) -> None:
-        v = self.value()
-        self.value_label.setText(f"{v:.0f}" if self._int else f"{v:.3g}")
+    def _set_t(self, t: float) -> None:
+        new_t = min(max(t, 0.0), 1.0)
+        if new_t != self._t:
+            self._t = new_t
+            self.update()
+            self.changed.emit(self.value())
 
-    def _on_dial(self, _pos: int) -> None:
-        self._update_label()
-        self.changed.emit(self.value())
+    # interaction ----------------------------------------------------------
+    def enterEvent(self, _e):
+        self._hover = True
+        self.update()
+
+    def leaveEvent(self, _e):
+        self._hover = False
+        self.update()
+
+    def mousePressEvent(self, e):
+        if e.button() == Qt.LeftButton:
+            self._drag_y = e.position().y()
+            self._drag_t0 = self._t
+
+    def mouseMoveEvent(self, e):
+        if self._drag_y is None:
+            return
+        dy = self._drag_y - e.position().y()
+        sensitivity = 600.0 if e.modifiers() & Qt.ShiftModifier else 160.0
+        self._set_t(self._drag_t0 + dy / sensitivity)
+
+    def mouseReleaseEvent(self, _e):
+        self._drag_y = None
+
+    def wheelEvent(self, e):
+        step = 0.01 if e.modifiers() & Qt.ShiftModifier else 0.03
+        self._set_t(self._t + (step if e.angleDelta().y() > 0 else -step))
+
+    # painting -------------------------------------------------------------
+    def paintEvent(self, _event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        size = 62.0
+        cx, cy = self.width() / 2, 8 + size / 2
+        ring = QRectF(cx - size / 2 + 5, cy - size / 2 + 5, size - 10, size - 10)
+
+        # body
+        body = QRadialGradient(cx, cy - 6, size / 2)
+        body.setColorAt(0.0, QColor("#2a2a36"))
+        body.setColorAt(1.0, QColor("#0b0b10"))
+        p.setPen(QPen(QColor("#33334a"), 1))
+        p.setBrush(QBrush(body))
+        p.drawEllipse(QRectF(cx - size / 2, cy - size / 2, size, size))
+
+        # track
+        p.setPen(QPen(QColor("#1d1d28"), 4, Qt.SolidLine, Qt.RoundCap))
+        p.drawArc(ring, int(-self.START * 16), int(-self.SWEEP * 16))
+
+        # value arc with glow
+        span = -self.SWEEP * self._t
+        grad = QConicalGradient(cx, cy, -self.START)
+        grad.setColorAt(0.0, PURPLE)
+        grad.setColorAt(1.0, BLUE)
+        if self._t > 0.005:
+            glow = QColor(PURPLE)
+            glow.setAlpha(70 if not self._hover else 120)
+            p.setPen(QPen(glow, 9, Qt.SolidLine, Qt.RoundCap))
+            p.drawArc(ring, int(-self.START * 16), int(span * 16))
+            p.setPen(QPen(QBrush(grad), 3.5, Qt.SolidLine, Qt.RoundCap))
+            p.drawArc(ring, int(-self.START * 16), int(span * 16))
+
+        # pointer
+        angle = math.radians(self.START - self.SWEEP * self._t)
+        r0, r1 = size / 2 - 17, size / 2 - 6
+        p.setPen(QPen(QColor("#ffffff"), 2.2, Qt.SolidLine, Qt.RoundCap))
+        p.drawLine(QPointF(cx + r0 * math.cos(angle), cy - r0 * math.sin(angle)),
+                   QPointF(cx + r1 * math.cos(angle), cy - r1 * math.sin(angle)))
+
+        # labels
+        p.setPen(QPen(QColor("#b9b9cc")))
+        f = p.font()
+        f.setPointSize(8)
+        f.setBold(True)
+        p.setFont(f)
+        p.drawText(QRectF(0, cy + size / 2 + 2, self.width(), 14), Qt.AlignCenter, self._label)
+        p.setPen(QPen(QColor("#3ec5ff")))
+        f.setBold(False)
+        p.setFont(f)
+        text = _fmt(self.value(), self._int)
+        p.drawText(QRectF(0, cy + size / 2 + 15, self.width(), 14), Qt.AlignCenter, text)
+        p.end()
 
 
 class KnobPanel(QWidget):

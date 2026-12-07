@@ -1,26 +1,27 @@
 # BOOM BOOM MAKER
 
-A standalone Windows kick studio for **Hardstyle, Rawstyle, Uptempo and Hardcore** music.
-Design kicks, shape them with envelopes and effects, generate kick patterns and rolls,
-arrange them into a song (and import your own WAV samples), then export everything as WAV.
+A standalone kick studio for **Hardstyle, Rawstyle, Hardcore, Hard Techno and Uptempo** music.
+Design kicks with advanced controls and 50+ presets, shape them with envelopes and effects,
+generate patterns and rolls, layer kicks onto existing tracks, arrange into songs, then export as WAV or MP3.
 
 No internet connection, no paid APIs, no subscriptions.
 
 ## Features
 
-- **Kick Designer** – pitch and volume envelope editors (drag points, double-click to add,
-  right-click to remove), a live waveform, and knobs for start/end pitch, pitch time, tail
-  length, attack, sub, rawstyle "zaag" saw blend, metallic FM, click, noise and tok.
-- **Style presets** – Hardstyle Euphoric, Rawstyle Zaag, Uptempo, Hardcore, Deep Sub,
-  Metallic, Tok, Tok-Tok and Distorted Crunch. Each sets kick, effects and a default BPM.
-- **Effects** – distortion/drive, saturation, bitcrusher (bit depth and downsampling), 3-band EQ,
-  compressor, transient shaper, delay and reverb, all in one chain.
-- **Boom Boom generator** – BPM 100–300, bar count, ghost-hit density, accelerating kick rolls,
-  randomness and a seed. Same seed = same pattern. Randomize button for unexpected results.
-- **Song arranger** – a 6-track × 32-bar grid. Place generated patterns, import your own WAV
-  samples (vocals, loops, FX), remove clips, preview and export the whole song.
-- **Export** – kicks, patterns and songs as WAV at 44.1 or 48 kHz, in 16-bit, 24-bit or 32-bit float.
-  Presets (kick + effects) save and load as JSON; full projects save as JSON.
+- **50+ kick presets** across Hardstyle, Rawstyle, Hardcore and Hard Techno (and more).
+- **Advanced kick generator** with pitch, punch (attack/transient), tail and distortion controls,
+  plus full pitch & volume envelope editors, zaag/saw blend, metallic FM, click, noise and tok.
+- **Zaag kick generator** – dedicated rawstyle-style sawtooth blending and related controls.
+- **Kick randomizer** – one-click randomization of kick parameters (and pattern randomness with seed).
+- **Layer multiple kicks together** – Hardstyle Layer tool: import a track (MP3/WAV), detect tempo
+  & beats, then layer generated kicks/rolls on top while keeping the original.
+- **More effects**, including clipping, saturation, screech-capable distortion/bitcrush, EQ,
+  compressor, transient shaper, delay and reverb.
+- **Preview kicks** (and patterns/songs) before exporting.
+- **Save and load custom presets** (kick + effects as JSON) and full projects.
+- **MP3 and WAV export** – choose .wav or .mp3 when saving kicks, patterns, songs or layered mixes (MP3 requires ffmpeg on PATH).
+- **Song arranger** – multi-track grid to place patterns and imported samples, then export the mix.
+- **Boom Boom pattern generator** – BPM 100–300, bars, density, accelerating rolls, randomness + seed.
 
 ## Requirements
 
@@ -32,7 +33,7 @@ No internet connection, no paid APIs, no subscriptions.
 ```bat
 python -m venv .venv
 .venv\Scripts\activate
-pip install -r requirements.txt
+pip install -r requirements.txt   # includes soundfile for MP3 import
 python main.py
 ```
 

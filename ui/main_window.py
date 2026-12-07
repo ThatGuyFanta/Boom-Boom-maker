@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
     QFileDialog, QMessageBox, QGroupBox, QAbstractItemView,
 )
 
-from audio_engine import AudioEngine, DEFAULT_SR, write_wav, load_audio
+from audio_engine import AudioEngine, DEFAULT_SR, write_wav, write_audio, load_audio
 from effects import EffectsSettings
 from kick_generator import (
     KickParams, PatternSpec, STYLE_PRESETS, style_kick, style_effects, render_kick,
@@ -25,7 +25,7 @@ from kick_generator import (
 from ui.widgets import KnobPanel, WaveformView, EnvelopeEditor, PURPLE, BLUE
 
 TRACKS = 6
-BARS = 32
+BARS = 64
 
 KICK_SPECS = [
     ("start_freq", "START Hz", 40, 3000, 1100, False),
@@ -145,6 +145,8 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self._fx_tab(), "EFFECTS")
         self.tabs.addTab(self._boom_tab(), "BOOM BOOM")
         self.tabs.addTab(self._song_tab(), "SONG")
+        from ui.layer_tab import LayerTab
+        self.tabs.addTab(LayerTab(self), "HARDSTYLE LAYER")
         self.tabs.addTab(self._export_tab(), "EXPORT")
         self.statusBar().showMessage("Ready")
 
@@ -198,7 +200,7 @@ class MainWindow(QMainWindow):
         w = QWidget()
         grid = QGridLayout(w)
         for i, (name, specs) in enumerate(FX_GROUPS):
-            box = QGroupBox(name)
+            box = QGroupBox(name.replace("&", "&&"))
             vb = QVBoxLayout(box)
             panel = KnobPanel(specs, columns=len(specs) if len(specs) <= 5 else 5)
             panel.changed.connect(self._on_fx_knob)
@@ -221,7 +223,7 @@ class MainWindow(QMainWindow):
         self.bpm_label = QLabel("150 BPM")
         self.bpm_slider.valueChanged.connect(self._on_master_bpm)
         self.bars_spin = QSpinBox()
-        self.bars_spin.setRange(1, 16)
+        self.bars_spin.setRange(1, 64)
         self.bars_spin.setValue(4)
         self.density_slider = _slider(0, 100, 25)
         self.roll_slider = _slider(0, 100, 50)
@@ -314,9 +316,9 @@ class MainWindow(QMainWindow):
         lay.addLayout(row)
         grid = QGridLayout()
         actions = [
-            ("EXPORT KICK (WAV)", self.export_kick),
-            ("EXPORT PATTERN (WAV)", self.export_pattern),
-            ("EXPORT SONG (WAV)", self.export_song),
+            ("EXPORT KICK (WAV/MP3)", self.export_kick),
+            ("EXPORT PATTERN (WAV/MP3)", self.export_pattern),
+            ("EXPORT SONG (WAV/MP3)", self.export_song),
             ("SAVE PROJECT (JSON)", self.save_project),
             ("LOAD PROJECT (JSON)", self.load_project),
         ]
@@ -594,10 +596,10 @@ class MainWindow(QMainWindow):
 
     def _do_export_kick(self) -> None:
         sr, depth = self._export_format()
-        path = self._save_path(f"{self.kick.name}.wav", "WAV (*.wav)")
+        path = self._save_path(f"{self.kick.name}.wav", "Audio (*.wav *.mp3)")
         if not path:
             return
-        write_wav(path, render_kick(self.kick, self.fx, sr), sr, depth)
+        write_audio(path, render_kick(self.kick, self.fx, sr), sr, depth)
         self.statusBar().showMessage(f"Exported {Path(path).name}")
 
     def export_pattern(self) -> None:
@@ -606,11 +608,11 @@ class MainWindow(QMainWindow):
     def _do_export_pattern(self) -> None:
         sr, depth = self._export_format()
         spec = self._read_pattern_controls()
-        path = self._save_path(f"{spec.style} pattern.wav", "WAV (*.wav)")
+        path = self._save_path(f"{spec.style} pattern.wav", "Audio (*.wav *.mp3)")
         if not path:
             return
         audio = render_pattern(spec, render_kick(self.kick, self.fx, sr), sr)
-        write_wav(path, audio, sr, depth)
+        write_audio(path, audio, sr, depth)
         self.statusBar().showMessage(f"Exported {Path(path).name}")
 
     def export_song(self) -> None:
@@ -621,10 +623,10 @@ class MainWindow(QMainWindow):
         audio = self.render_song(sr)
         if audio is None:
             return
-        path = self._save_path("song.wav", "WAV (*.wav)")
+        path = self._save_path("song.wav", "Audio (*.wav *.mp3)")
         if not path:
             return
-        write_wav(path, audio, sr, depth)
+        write_audio(path, audio, sr, depth)
         self.statusBar().showMessage(f"Exported {Path(path).name}")
 
     def save_preset(self) -> None:
