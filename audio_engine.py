@@ -84,36 +84,25 @@ def write_wav(path: str, audio, sample_rate: int, bit_depth: int = 24) -> None:
         fh.write(raw)
 
 
-def write_mp3(path: str, audio, sample_rate: int, bitrate: str = "192k") -> None:
-    """Write MP3 via temporary WAV + ffmpeg (requires ffmpeg on PATH)."""
-    import subprocess
-    import tempfile
-    import os
-    audio = np.clip(ensure_stereo(audio), -1.0, 1.0)
-    with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
-        tmp_path = tmp.name
-    try:
-        write_wav(tmp_path, audio, sample_rate, bit_depth=16)
-        cmd = [
-            "ffmpeg", "-y", "-i", tmp_path,
-            "-codec:a", "libmp3lame", "-b:a", bitrate,
-            path,
-        ]
-        r = subprocess.run(cmd, capture_output=True, text=True)
-        if r.returncode != 0:
-            raise RuntimeError(f"ffmpeg failed: {r.stderr[-500:] if r.stderr else r.stdout}")
-    finally:
-        try:
-            os.unlink(tmp_path)
-        except OSError:
-            pass
+AUDIO_FORMATS = {".wav": "WAV", ".mp3": "MP3", ".flac": "FLAC", ".ogg": "OGG"}
 
 
 def write_audio(path: str, audio, sample_rate: int, bit_depth: int = 24) -> None:
-    """Dispatch to WAV or MP3 based on extension."""
-    lower = path.lower()
-    if lower.endswith(".mp3"):
-        write_mp3(path, audio, sample_rate)
+    """Write WAV, MP3, FLAC or OGG (Vorbis), chosen by the file extension."""
+    import os
+    ext = os.path.splitext(str(path))[1].lower()
+    if ext in (".mp3", ".flac", ".ogg"):
+        import soundfile as sf
+        data = np.clip(ensure_stereo(audio), -1.0, 1.0).astype(np.float32)
+        if ext == ".mp3":
+            if sample_rate not in (32000, 44100, 48000):
+                raise ValueError("MP3 needs a 32, 44.1 or 48 kHz sample rate.")
+            sf.write(path, data, sample_rate, format="MP3", subtype="MPEG_LAYER_III")
+        elif ext == ".flac":
+            subtype = "PCM_16" if bit_depth == 16 else "PCM_24"
+            sf.write(path, data, sample_rate, format="FLAC", subtype=subtype)
+        else:
+            sf.write(path, data, sample_rate, format="OGG", subtype="VORBIS")
     else:
         write_wav(path, audio, sample_rate, bit_depth)
 

@@ -1,121 +1,27 @@
-"""Style Layer / AI Style Converter.
+"""Hardstyle layer: analyse an imported track (MP3 or WAV), find its tempo and beat grid,
+and layer kicks, rolls and sub onto that grid.
 
-Analyse an imported track, detect tempo + beat grid, then layer genre-appropriate
-kicks, rolls and processing so the track feels Hardstyle, Gabber, Uptempo, etc.
-
-This is advanced beat-synchronous layering + processing, not a neural generative model.
-The original audio is kept (optionally ducked) and new kicks are placed on its grid.
-"""
+This is beat detection plus kick layering, not generative AI: the original audio is
+kept and hardstyle kicks are placed on its beats."""
 from __future__ import annotations
 
 import numpy as np
-from scipy.signal import stft, resample_poly, butter, sosfilt, fftconvolve
+from scipy.signal import stft, resample_poly, lfilter
 from math import gcd
 
 from audio_engine import ensure_stereo, DEFAULT_SR
 from kick_generator import KickParams, STYLE_PRESETS, render_kick, style_kick, style_effects
-from effects import EffectsSettings, process_chain
+from effects import EffectsSettings
 
 ANALYSIS_SR = 22050
 HOP = 256
 MIN_BPM, MAX_BPM = 100.0, 350.0
 
 
-# High-level target styles the "AI" can convert into
-TARGET_STYLES = {
-    "Hardstyle": {
-        "preset": "Hardstyle Euphoric",
-        "steps": [0, 4, 8, 12],
-        "density": 0.22,
-        "roll": True,
-        "kick_gain": 0.95,
-        "track_gain": 0.75,
-        "duck": 0.45,
-        "drive_boost": 0.15,
-        "sat_boost": 0.1,
-    },
-    "Rawstyle": {
-        "preset": "Rawstyle Zaag",
-        "steps": [0, 6, 8, 14],
-        "density": 0.32,
-        "roll": True,
-        "kick_gain": 1.0,
-        "track_gain": 0.7,
-        "duck": 0.5,
-        "drive_boost": 0.25,
-        "sat_boost": 0.2,
-    },
-    "Gabber": {
-        "preset": "Gabber",
-        "steps": [0, 2, 4, 6, 8, 10, 12, 14],
-        "density": 0.15,
-        "roll": False,
-        "kick_gain": 1.05,
-        "track_gain": 0.65,
-        "duck": 0.55,
-        "drive_boost": 0.35,
-        "sat_boost": 0.3,
-    },
-    "Uptempo": {
-        "preset": "Uptempo Classic",
-        "steps": [0, 2, 4, 6, 8, 10, 12, 14],
-        "density": 0.28,
-        "roll": True,
-        "kick_gain": 1.0,
-        "track_gain": 0.7,
-        "duck": 0.5,
-        "drive_boost": 0.2,
-        "sat_boost": 0.15,
-    },
-    "Frenchcore": {
-        "preset": "Frenchcore Classic",
-        "steps": [0, 2, 4, 6, 8, 10, 12, 14],
-        "density": 0.4,
-        "roll": True,
-        "kick_gain": 1.05,
-        "track_gain": 0.65,
-        "duck": 0.55,
-        "drive_boost": 0.3,
-        "sat_boost": 0.25,
-    },
-    "Hardcore": {
-        "preset": "Hardcore",
-        "steps": [0, 3, 8, 11],
-        "density": 0.3,
-        "roll": True,
-        "kick_gain": 1.0,
-        "track_gain": 0.7,
-        "duck": 0.5,
-        "drive_boost": 0.3,
-        "sat_boost": 0.25,
-    },
-    "Hard Techno": {
-        "preset": "Hard Techno Fast",
-        "steps": [0, 4, 8, 12],
-        "density": 0.18,
-        "roll": False,
-        "kick_gain": 0.9,
-        "track_gain": 0.8,
-        "duck": 0.4,
-        "drive_boost": 0.2,
-        "sat_boost": 0.15,
-    },
-    "Lekker Hardstyle": {
-        "preset": "Lekker Classic",
-        "steps": [0, 4, 8, 12],
-        "density": 0.22,
-        "roll": True,
-        "kick_gain": 0.95,
-        "track_gain": 0.75,
-        "duck": 0.45,
-        "drive_boost": 0.18,
-        "sat_boost": 0.12,
-    },
-}
-
-
 def load_track(path: str, target_sr: int = DEFAULT_SR) -> np.ndarray:
-    """Load MP3, WAV, FLAC or OGG as float32 stereo at target_sr."""
+    """Load MP3, WAV, FLAC or OGG as float32 stereo at target_sr.
+
+    MP3 needs a libsndfile build with MP3 support (soundfile >= 0.12 on Windows wheels)."""
     import soundfile as sf
     data, sr = sf.read(path, dtype="float32", always_2d=True)
     g = gcd(sr, target_sr)
@@ -125,149 +31,85 @@ def load_track(path: str, target_sr: int = DEFAULT_SR) -> np.ndarray:
 
 
 def detect_tempo_and_phase(audio: np.ndarray, sr: int) -> tuple[float, float]:
-    """Estimate tempo and the first beat using spectral onset strength.
-
-    Uses FFT autocorrelation (fast for full songs), checks common half/double
-    tempo interpretations, then searches beat phase against local onset peaks.
-    Returns (BPM, first_beat_seconds).
-    """
-    mono = audio.mean(axis=1) if audio.ndim == 2 else np.asarray(audio)
-    if len(mono) < sr * 2:
-        raise ValueError("Track is too short to detect a reliable beat grid.")
-
+    """Return (bpm, first_beat_seconds) for a track. BPM is searched in 100–350."""
+    mono = audio.mean(axis=1) if audio.ndim == 2 else audio
     if sr != ANALYSIS_SR:
         g = gcd(sr, ANALYSIS_SR)
         mono = resample_poly(mono, ANALYSIS_SR // g, sr // g).astype(np.float32)
-
-    # Spectral flux emphasizes new attacks rather than sustained loud sections.
-    _, _, z = stft(
-        mono, fs=ANALYSIS_SR, nperseg=2048,
-        noverlap=2048 - HOP, boundary="zeros"
-    )
-    mag = np.abs(z)
-    flux = np.maximum(np.diff(mag, axis=1), 0.0).sum(axis=0)
-    flux = np.pad(flux, (1, 0))
-    if len(flux) < 8 or not np.any(flux > 0):
-        raise ValueError("Could not find enough transients to detect a beat.")
-
-    # Remove slow changes in loudness and normalize the onset envelope.
-    smooth_n = max(3, int((ANALYSIS_SR / HOP) * 0.8))
-    kernel = np.ones(smooth_n, dtype=np.float64) / smooth_n
-    baseline = np.convolve(flux, kernel, mode="same")
-    onset = np.maximum(flux - baseline, 0.0)
-    onset = onset / (np.max(onset) + 1e-12)
-
+    _, _, Z = stft(mono, fs=ANALYSIS_SR, nperseg=1024, noverlap=1024 - HOP)
+    mag = np.abs(Z)
+    flux = np.maximum(np.diff(mag, axis=1), 0).sum(axis=0)
+    flux = np.concatenate([[0.0], flux])
+    flux = flux - flux.mean()
+    flux = np.maximum(flux, 0)
     frame_rate = ANALYSIS_SR / HOP
-    ac = fftconvolve(onset, onset[::-1], mode="full")[len(onset) - 1:]
-    ac /= np.maximum(ac[0], 1e-12)
 
-    min_lag = max(1, int(frame_rate * 60.0 / MAX_BPM))
-    max_lag = min(len(ac) - 1, int(frame_rate * 60.0 / MIN_BPM) + 1)
-    if max_lag <= min_lag:
-        raise ValueError("Track is too short for tempo analysis.")
+    # Tempo: autocorrelation of the onset envelope, restricted to plausible beat lags
+    ac = np.correlate(flux, flux, mode="full")[len(flux) - 1:]
+    lo = int(frame_rate * 60.0 / MAX_BPM)
+    hi = int(frame_rate * 60.0 / MIN_BPM) + 1
+    hi = min(hi, len(ac) - 1)
+    lags = np.arange(lo, hi)
+    best_lag = lags[np.argmax(ac[lo:hi])]
+    bpm = 60.0 * frame_rate / best_lag
+    while bpm < MIN_BPM:
+        bpm *= 2
+    while bpm > MAX_BPM:
+        bpm /= 2
 
-    lag = min_lag + int(np.argmax(ac[min_lag:max_lag]))
-    raw_bpm = 60.0 * frame_rate / lag
-
-    # Tempo trackers often lock to half-time or double-time. Compare those
-    # interpretations with the actual onset alignment before choosing one.
-    candidates = set()
-    for base in (raw_bpm, raw_bpm * 0.5, raw_bpm * 2.0):
-        for delta in np.arange(-2.0, 2.01, 0.1):
-            value = base + delta
-            if MIN_BPM <= value <= MAX_BPM:
-                candidates.add(round(float(value), 3))
-
-    frame_times = np.arange(len(onset)) / frame_rate
+    # Refine tempo and phase jointly on the onset envelope (fractional beat periods)
+    frame_times = np.arange(len(flux)) / frame_rate
     duration = frame_times[-1]
-    best_score, best_bpm, best_phase = -1.0, float(raw_bpm), 0.0
-
-    for candidate in candidates:
-        period = 60.0 / candidate
-        # A phase sweep at ~5 ms resolution; score a small neighborhood around
-        # each expected beat so STFT windowing does not cause a timing bias.
-        phase_count = max(32, int(period * frame_rate * 40))
-        phases = np.linspace(0.0, period, phase_count, endpoint=False)
-        for phase in phases:
-            beat_times = np.arange(phase, duration, period)
-            if len(beat_times) < 8:
-                continue
-            frame_pos = beat_times * frame_rate
-            center = np.rint(frame_pos).astype(int)
-            radius = max(1, int(0.035 * frame_rate))
-            local = []
-            for idx in center:
-                lo = max(0, idx - radius)
-                hi = min(len(onset), idx + radius + 1)
-                local.append(float(np.max(onset[lo:hi])) if hi > lo else 0.0)
-            score = float(np.mean(local))
-            # Small autocorrelation prior avoids selecting a coincidental grid.
-            beat_lag = max(1, int(round(period * frame_rate)))
-            prior = float(ac[beat_lag]) if beat_lag < len(ac) else 0.0
-            score *= 0.85 + 0.15 * np.sqrt(max(prior, 0.0))
-            if score > best_score:
-                best_score, best_bpm, best_phase = score, candidate, float(phase)
-
-    # STFT novelty rises slightly before the transient because each analysis
-    # window is centered around its frame. Compensate that windowing lead so
-    # the generated kick lands on the audible attack, not ahead of it.
-    phase_compensation = 0.035
-    best_phase = (best_phase + phase_compensation) % (60.0 / best_bpm)
-    return float(best_bpm), float(best_phase)
-
-
-def suggest_style(bpm: float) -> str:
-    """Pick a sensible target style from detected BPM."""
-    if bpm >= 210:
-        return "Frenchcore"
-    if bpm >= 185:
-        return "Uptempo"
-    if bpm >= 170:
-        return "Gabber"
-    if bpm >= 155:
-        return "Rawstyle"
-    if bpm >= 145:
-        return "Hardstyle"
-    if bpm >= 135:
-        return "Lekker Hardstyle"
-    return "Hard Techno"
-
-
-def _duck_envelope(
-    n: int, sr: int, hit_times: list[float], amount: float,
-    release: float = 0.22, attack_ms: float = 2.0
-) -> np.ndarray:
-    """Fast sidechain dip with a smooth exponential recovery per kick."""
-    env = np.ones(n, dtype=np.float32)
-    if amount <= 0.01 or n <= 0:
-        return env
-
-    depth = float(np.clip(amount, 0.0, 0.95))
-    release_samples = max(1, int(release * sr))
-    attack_samples = max(1, int(attack_ms * sr / 1000.0))
-    decay = np.exp(-1.0 / release_samples)
-
-    for t in hit_times:
-        i = int(round(t * sr))
-        if i >= n:
+    best = (-1.0, bpm, 0.0)
+    for cand in np.arange(bpm - 3.0, bpm + 3.0 + 1e-9, 0.1):
+        if not (MIN_BPM <= cand <= MAX_BPM):
             continue
-        i = max(0, i)
-        end = min(n, i + release_samples * 5)
-        length = end - i
-        if length <= 0:
-            continue
+        period_s = 60.0 / cand
+        for off in np.linspace(0.0, period_s, 64, endpoint=False):
+            times = np.arange(off, duration, period_s)
+            score = np.interp(times, frame_times, flux).sum()
+            if score > best[0]:
+                best = (score, float(cand), float(off))
+    _, bpm, first_beat = best
+    return float(bpm), float(first_beat)
 
-        # A short fade avoids clicks, followed by a natural exponential rise.
-        samples = np.arange(length, dtype=np.float32)
-        recovery = 1.0 - depth * np.power(decay, samples)
-        if attack_samples > 1:
-            fade = np.minimum(samples / attack_samples, 1.0)
-            curve = 1.0 - (1.0 - recovery) * fade
-        else:
-            curve = recovery
-        env[i:end] = np.minimum(env[i:end], curve)
 
-    return env
+
+def layer_hardstyle(track: np.ndarray, sr: int, bpm: float, first_beat: float,
+                    kick: KickParams, fx: EffectsSettings, steps: list[int],
+                    kick_gain: float = 0.9, track_gain: float = 0.8,
+                    roll_bar_end: bool = True, duck: float = 0.3, seed: int = 3) -> np.ndarray:
+    """Mix the track with kicks placed on its beat grid. Returns float32 stereo."""
+    track = ensure_stereo(track)
+    kick_audio = render_kick(kick, fx, sr, seed=seed)
+    sixteenth = 60.0 / bpm / 4.0
+    n = len(track)
+    hits = np.zeros((n, 2), dtype=np.float32)
+    step_index = 0
+    while True:
+        t = first_beat + step_index * sixteenth
+        if t * sr >= n:
+            break
+        bar_step = step_index % 16
+        if bar_step in steps and not (roll_bar_end and bar_step == 12 and (step_index // 16) % 2 == 1):
+            _add(hits, kick_audio, t, sr, 1.0)
+        if roll_bar_end and bar_step == 12 and (step_index // 16) % 4 == 3:
+            for k in range(8):
+                _add(hits, kick_audio, t + k * sixteenth / 2, sr, 0.45 + 0.55 * k / 7)
+        step_index += 1
+
+    # Sidechain-style duck: the track dips under each kick and recovers
+    mono_hits = np.abs(hits).max(axis=1)
+    a_att = np.exp(-1.0 / max(sr * 0.002, 1))
+    a_rel = np.exp(-1.0 / max(sr * 0.12, 1))
+    env = np.maximum(lfilter([1 - a_att], [1, -a_att], mono_hits),
+                     lfilter([1 - a_rel], [1, -a_rel], mono_hits))
+    duck_gain = 1.0 - duck * np.clip(env * 2.0, 0.0, 1.0)
+    mix = track * (track_gain * duck_gain[:, None]).astype(np.float32) + hits * kick_gain
+    peak = float(np.max(np.abs(mix)))
+    if peak > 0.98:
+        mix *= 0.98 / peak
+    return mix.astype(np.float32)
 
 
 def _add(buf: np.ndarray, clip: np.ndarray, t: float, sr: int, gain: float) -> None:
@@ -278,81 +120,53 @@ def _add(buf: np.ndarray, clip: np.ndarray, t: float, sr: int, gain: float) -> N
     buf[i:i + len(seg)] += seg
 
 
-def layer_style(
-    track: np.ndarray,
-    sr: int,
-    bpm: float,
-    first_beat: float,
-    kick: KickParams,
-    fx: EffectsSettings,
-    steps: list[int],
-    kick_gain: float = 0.95,
-    track_gain: float = 0.75,
-    roll_bar_end: bool = True,
-    duck: float = 0.45,
-    seed: int = 3,
-    extra_drive: float = 0.0,
-    extra_sat: float = 0.0,
-) -> np.ndarray:
-    """Layer kicks on the beat grid and optionally duck + process the original track."""
-    track = ensure_stereo(track.copy())
-    n = len(track)
-
-    # Optional extra grit on the original track for gabber / raw styles
-    if extra_drive > 0.01 or extra_sat > 0.01:
-        from effects import EffectsSettings as ES
-        grit = ES(
-            drive=min(1.0, float(extra_drive)),
-            saturation=min(1.0, float(extra_sat)),
-            clip=0.92,
-        )
-        track = process_chain(track, sr, grit)
-
-    kick_audio = render_kick(kick, fx, sr, seed=seed)
-    sixteenth = 60.0 / bpm / 4.0
-    hits = np.zeros((n, 2), dtype=np.float32)
-    hit_times: list[float] = []
-
-    step_index = 0
-    while True:
-        t = first_beat + step_index * sixteenth
-        if t * sr >= n:
-            break
-        bar_step = step_index % 16
-        place = bar_step in steps
-        # suppress the main hit when a roll will replace it
-        if roll_bar_end and bar_step == 12 and (step_index // 16) % 2 == 1:
-            place = False
-        if place:
-            _add(hits, kick_audio, t, sr, 1.0)
-            hit_times.append(t)
-        if roll_bar_end and bar_step == 12 and (step_index // 16) % 4 == 3:
-            for k in range(8):
-                tt = t + k * sixteenth / 2
-                _add(hits, kick_audio, tt, sr, 0.45 + 0.55 * k / 7)
-                hit_times.append(tt)
-        step_index += 1
-
-    # Duck original track under the new kicks
-    duck_env = _duck_envelope(n, sr, hit_times, duck)
-    ducked = track * duck_env[:, None]
-
-    mix = ducked * track_gain + hits * kick_gain
-    peak = float(np.max(np.abs(mix)))
-    if peak > 0.98:
-        mix *= 0.98 / peak
-    return mix.astype(np.float32)
-
-
-# Backwards-compatible alias
-def layer_hardstyle(track, sr, bpm, first_beat, kick, fx, steps,
-                    kick_gain=0.9, track_gain=0.8, roll_bar_end=True, seed=3):
-    return layer_style(track, sr, bpm, first_beat, kick, fx, steps,
-                       kick_gain=kick_gain, track_gain=track_gain,
-                       roll_bar_end=roll_bar_end, seed=seed)
-
-
 def style_steps(name: str) -> list[int]:
-    if name in STYLE_PRESETS:
-        return list(STYLE_PRESETS[name]["steps"])
-    return [0, 4, 8, 12]
+    return list(STYLE_PRESETS[name]["steps"])
+
+
+def _phase_vocoder_stretch(y: np.ndarray, rate: float, n_fft: int = 2048, hop: int = 512) -> np.ndarray:
+    """Time-stretch one channel by `rate` (>1 = faster/shorter) without changing pitch."""
+    if rate == 1.0 or len(y) < n_fft * 2:
+        return y.astype(np.float32)
+    win = np.hanning(n_fft)
+    bins = np.arange(n_fft // 2 + 1)
+    positions = np.arange(0, len(y) - n_fft, hop * rate)
+    n_frames = len(positions)
+    out = np.zeros(n_frames * hop + n_fft)
+    norm = np.zeros_like(out)
+    last_ph = None
+    prev_pos = 0.0
+    acc = None
+    for i, pos in enumerate(positions):
+        p = int(pos)
+        spec = np.fft.rfft(y[p:p + n_fft] * win)
+        mag, ph = np.abs(spec), np.angle(spec)
+        if acc is None:
+            acc = ph.copy()
+        else:
+            dphi = ph - last_ph - 2 * np.pi * bins * (pos - prev_pos) / n_fft
+            dphi = (dphi + np.pi) % (2 * np.pi) - np.pi
+            acc = acc + 2 * np.pi * bins * hop / n_fft + dphi
+            # identity phase locking: bins between two spectral peaks follow the peak's phase,
+            # which keeps transients (kicks, clicks) sharp
+            is_peak = np.zeros(len(mag), dtype=bool)
+            is_peak[1:-1] = (mag[1:-1] > mag[:-2]) & (mag[1:-1] >= mag[2:])
+            owner = np.maximum.accumulate(np.where(is_peak, bins, 0))
+            acc = acc[owner] + (ph - ph[owner])
+        last_ph, prev_pos = ph, pos
+        frame = np.fft.irfft(mag * np.exp(1j * acc), n_fft) * win
+        out[i * hop:i * hop + n_fft] += frame
+        norm[i * hop:i * hop + n_fft] += win ** 2
+    good = norm > 1e-6
+    out[good] /= norm[good]
+    return out.astype(np.float32)
+
+
+def retime_track(track: np.ndarray, from_bpm: float, to_bpm: float, first_beat: float) -> tuple[np.ndarray, float]:
+    """Stretch a track from from_bpm to to_bpm, keeping pitch. Returns (track, new_first_beat)."""
+    rate = to_bpm / from_bpm
+    track = ensure_stereo(track)
+    chans = [_phase_vocoder_stretch(track[:, c], rate) for c in range(2)]
+    n = min(len(c) for c in chans)
+    stretched = np.column_stack([c[:n] for c in chans]).astype(np.float32)
+    return stretched, first_beat / rate

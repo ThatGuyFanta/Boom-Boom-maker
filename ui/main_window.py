@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
     QFileDialog, QMessageBox, QGroupBox, QAbstractItemView,
 )
 
-from audio_engine import AudioEngine, DEFAULT_SR, write_wav, write_audio, load_audio
+from audio_engine import AudioEngine, DEFAULT_SR, write_audio, load_audio
 from effects import EffectsSettings
 from kick_generator import (
     KickParams, PatternSpec, STYLE_PRESETS, style_kick, style_effects, render_kick,
@@ -94,6 +94,7 @@ def app_dir() -> Path:
 
 
 PRESETS_DIR = app_dir() / "presets"
+AUDIO_EXPORT_FILTER = "Audio (*.wav *.mp3 *.flac *.ogg);;WAV (*.wav);;MP3 (*.mp3);;FLAC (*.flac);;OGG Vorbis (*.ogg)"
 
 
 def _slider(lo: int, hi: int, value: int) -> QSlider:
@@ -146,7 +147,7 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self._boom_tab(), "BOOM BOOM")
         self.tabs.addTab(self._song_tab(), "SONG")
         from ui.layer_tab import LayerTab
-        self.tabs.addTab(LayerTab(self), "AI STYLE CONVERTER")
+        self.tabs.addTab(LayerTab(self), "HARDSTYLE LAYER")
         self.tabs.addTab(self._export_tab(), "EXPORT")
         self.statusBar().showMessage("Ready")
 
@@ -316,9 +317,9 @@ class MainWindow(QMainWindow):
         lay.addLayout(row)
         grid = QGridLayout()
         actions = [
-            ("EXPORT KICK (WAV/MP3)", self.export_kick),
-            ("EXPORT PATTERN (WAV/MP3)", self.export_pattern),
-            ("EXPORT SONG (WAV/MP3)", self.export_song),
+            ("EXPORT KICK", self.export_kick),
+            ("EXPORT PATTERN", self.export_pattern),
+            ("EXPORT SONG", self.export_song),
             ("SAVE PROJECT (JSON)", self.save_project),
             ("LOAD PROJECT (JSON)", self.load_project),
         ]
@@ -596,7 +597,7 @@ class MainWindow(QMainWindow):
 
     def _do_export_kick(self) -> None:
         sr, depth = self._export_format()
-        path = self._save_path(f"{self.kick.name}.wav", "Audio (*.wav *.mp3)")
+        path = self._save_path(f"{self.kick.name}.wav", AUDIO_EXPORT_FILTER)
         if not path:
             return
         write_audio(path, render_kick(self.kick, self.fx, sr), sr, depth)
@@ -608,7 +609,7 @@ class MainWindow(QMainWindow):
     def _do_export_pattern(self) -> None:
         sr, depth = self._export_format()
         spec = self._read_pattern_controls()
-        path = self._save_path(f"{spec.style} pattern.wav", "Audio (*.wav *.mp3)")
+        path = self._save_path(f"{spec.style} pattern.wav", AUDIO_EXPORT_FILTER)
         if not path:
             return
         audio = render_pattern(spec, render_kick(self.kick, self.fx, sr), sr)
@@ -623,7 +624,7 @@ class MainWindow(QMainWindow):
         audio = self.render_song(sr)
         if audio is None:
             return
-        path = self._save_path("song.wav", "Audio (*.wav *.mp3)")
+        path = self._save_path("song.wav", AUDIO_EXPORT_FILTER)
         if not path:
             return
         write_audio(path, audio, sr, depth)
