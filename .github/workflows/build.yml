@@ -20,16 +20,6 @@ jobs:
           python-version: "3.12"
           cache: pip
 
-      - name: Cache PyInstaller
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/AppData/Local/pyinstaller
-            build
-          key: pyinstaller-${{ runner.os }}-${{ hashFiles('requirements.txt', 'main.py', '**/*.py') }}
-          restore-keys: |
-            pyinstaller-${{ runner.os }}-
-
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
@@ -40,23 +30,45 @@ jobs:
         run: |
           $icon = @()
           if (Test-Path "assets/icon.ico") { $icon = @("--icon", "assets/icon.ico") }
-
-          # Targeted collection instead of --collect-all PySide6 (huge speed win)
-          # Only QtCore / QtGui / QtWidgets are used by the app.
-          python -m PyInstaller --noconfirm --onefile --windowed `
+          python -m PyInstaller --noconfirm --clean --onefile --windowed `
             --name BoomBoomMaker @icon `
-            --log-level WARN `
-            --collect-all PySide6.QtCore `
-            --collect-all PySide6.QtGui `
-            --collect-all PySide6.QtWidgets `
-            --hidden-import sounddevice `
-            --exclude-module tkinter `
+            --collect-data demucs `
+            --hidden-import demucs.api `
+            --exclude-module pandas `
             --exclude-module matplotlib `
+            --exclude-module lxml `
+            --exclude-module PIL `
+            --exclude-module tkinter `
             --exclude-module IPython `
-            --exclude-module jupyter `
-            --exclude-module notebook `
             --exclude-module pytest `
-            main.py
+            --exclude-module setuptools `
+            --exclude-module PySide6.QtWebEngineCore `
+            --exclude-module PySide6.QtWebEngineWidgets `
+            --exclude-module PySide6.QtWebEngineQuick `
+            --exclude-module PySide6.QtWebChannel `
+            --exclude-module PySide6.Qt3DCore `
+            --exclude-module PySide6.Qt3DRender `
+            --exclude-module PySide6.Qt3DInput `
+            --exclude-module PySide6.Qt3DLogic `
+            --exclude-module PySide6.Qt3DAnimation `
+            --exclude-module PySide6.Qt3DExtras `
+            --exclude-module PySide6.QtQuick `
+            --exclude-module PySide6.QtQuick3D `
+            --exclude-module PySide6.QtQuickWidgets `
+            --exclude-module PySide6.QtQml `
+            --exclude-module PySide6.QtMultimedia `
+            --exclude-module PySide6.QtMultimediaWidgets `
+            --exclude-module PySide6.QtCharts `
+            --exclude-module PySide6.QtDataVisualization `
+            --exclude-module PySide6.QtNetworkAuth `
+            --exclude-module PySide6.QtPdf `
+            --exclude-module PySide6.QtPdfWidgets `
+            --exclude-module PySide6.QtBluetooth `
+            --exclude-module PySide6.QtSerialPort `
+            --exclude-module PySide6.QtSql `
+            --exclude-module PySide6.QtTest `
+            --exclude-module PySide6.QtDesigner `
+                        main.py
 
       - name: Copy presets next to the executable
         shell: pwsh
