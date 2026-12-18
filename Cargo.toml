@@ -1,0 +1,17 @@
+[package]
+name = "boom_boom_maker"
+version = "1.10.0"
+edition = "2021"
+description = "BOOM BOOM MAKER — Professional Hard Dance Kick Generator"
+license = "MIT"
+
+[dependencies]
+# Zero external dependencies for reliable offline build.
+# WAV writer and RNG are hand-rolled.
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
