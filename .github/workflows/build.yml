@@ -1,94 +1,165 @@
-name: Build Windows EXE
+name: Build BOOM BOOM MAKER
 
 on:
   push:
-    branches: [main]
-    tags: ["v*"]
+    branches: [main, master]
+    tags:
+      - "v*"
   pull_request:
+    branches: [main, master]
   workflow_dispatch:
 
+env:
+  CARGO_TERM_COLOR: always
+  APP_NAME: BoomBoomMaker
+
 jobs:
-  build:
+  # ---------------------------------------------------------------------------
+  # Windows — primary release target (standalone .exe)
+  # ---------------------------------------------------------------------------
+  build-windows:
+    name: Windows
     runs-on: windows-latest
     steps:
-      - name: Check out code
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
         with:
-          python-version: "3.12"
-          cache: pip
+          targets: x86_64-pc-windows-msvc
 
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
 
-      - name: Build executable
-        shell: pwsh
-        run: |
-          $icon = @()
-          if (Test-Path "assets/icon.ico") { $icon = @("--icon", "assets/icon.ico") }
-          python -m PyInstaller --noconfirm --clean --onefile --windowed `
-            --name BoomBoomMaker @icon `
-            --collect-data demucs `
-            --hidden-import demucs.api `
-            --exclude-module pandas `
-            --exclude-module matplotlib `
-            --exclude-module lxml `
-            --exclude-module PIL `
-            --exclude-module tkinter `
-            --exclude-module IPython `
-            --exclude-module pytest `
-            --exclude-module setuptools `
-            --exclude-module PySide6.QtWebEngineCore `
-            --exclude-module PySide6.QtWebEngineWidgets `
-            --exclude-module PySide6.QtWebEngineQuick `
-            --exclude-module PySide6.QtWebChannel `
-            --exclude-module PySide6.Qt3DCore `
-            --exclude-module PySide6.Qt3DRender `
-            --exclude-module PySide6.Qt3DInput `
-            --exclude-module PySide6.Qt3DLogic `
-            --exclude-module PySide6.Qt3DAnimation `
-            --exclude-module PySide6.Qt3DExtras `
-            --exclude-module PySide6.QtQuick `
-            --exclude-module PySide6.QtQuick3D `
-            --exclude-module PySide6.QtQuickWidgets `
-            --exclude-module PySide6.QtQml `
-            --exclude-module PySide6.QtMultimedia `
-            --exclude-module PySide6.QtMultimediaWidgets `
-            --exclude-module PySide6.QtCharts `
-            --exclude-module PySide6.QtDataVisualization `
-            --exclude-module PySide6.QtNetworkAuth `
-            --exclude-module PySide6.QtPdf `
-            --exclude-module PySide6.QtPdfWidgets `
-            --exclude-module PySide6.QtBluetooth `
-            --exclude-module PySide6.QtSerialPort `
-            --exclude-module PySide6.QtSql `
-            --exclude-module PySide6.QtTest `
-            --exclude-module PySide6.QtDesigner `
-                        main.py
-
-      - name: Copy presets next to the executable
-        shell: pwsh
-        run: Copy-Item -Recurse -Force presets dist/presets
+      - name: Build release
+        run: cargo build --release
+        shell: bash
 
       - name: Package
         shell: pwsh
-        run: Compress-Archive -Path dist/BoomBoomMaker.exe, dist/presets -DestinationPath dist/BoomBoomMaker-windows.zip
+        run: |
+          New-Item -ItemType Directory -Force -Path release | Out-Null
+          Copy-Item target\release\boom_boom_maker.exe release\BoomBoomMaker.exe
+          if (Test-Path output) { Copy-Item -Recurse output release\examples }
+          if (Test-Path README.md) { Copy-Item README.md release\ }
+          if (Test-Path LICENSE) { Copy-Item LICENSE release\ }
+          Compress-Archive -Path release\* -DestinationPath BoomBoomMaker-Windows.zip -Force
+          Get-ChildItem release, BoomBoomMaker-Windows.zip
 
-      - name: Upload build artifact
+      - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: BoomBoomMaker-windows
-          path: dist/BoomBoomMaker-windows.zip
+          name: BoomBoomMaker-Windows
+          path: |
+            release/BoomBoomMaker.exe
+            BoomBoomMaker-Windows.zip
           if-no-files-found: error
 
-      - name: Attach to GitHub release (tags only)
-        if: startsWith(github.ref, 'refs/tags/v')
+  # ---------------------------------------------------------------------------
+  # Linux
+  # ---------------------------------------------------------------------------
+  build-linux:
+    name: Linux
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build release
+        run: cargo build --release
+
+      - name: Package
+        run: |
+          mkdir -p release
+          cp target/release/boom_boom_maker release/BoomBoomMaker
+          chmod +x release/BoomBoomMaker
+          [ -d output ] && cp -r output release/examples || true
+          [ -f README.md ] && cp README.md release/ || true
+          [ -f LICENSE ] && cp LICENSE release/ || true
+          tar -czvf BoomBoomMaker-Linux.tar.gz -C release .
+          ls -la release BoomBoomMaker-Linux.tar.gz
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BoomBoomMaker-Linux
+          path: |
+            release/BoomBoomMaker
+            BoomBoomMaker-Linux.tar.gz
+
+  # ---------------------------------------------------------------------------
+  # macOS
+  # ---------------------------------------------------------------------------
+  build-macos:
+    name: macOS
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build release
+        run: cargo build --release
+
+      - name: Package
+        run: |
+          mkdir -p release
+          cp target/release/boom_boom_maker release/BoomBoomMaker
+          chmod +x release/BoomBoomMaker
+          [ -d output ] && cp -r output release/examples || true
+          [ -f README.md ] && cp README.md release/ || true
+          [ -f LICENSE ] && cp LICENSE release/ || true
+          tar -czvf BoomBoomMaker-macOS.tar.gz -C release .
+          ls -la release BoomBoomMaker-macOS.tar.gz
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BoomBoomMaker-macOS
+          path: |
+            release/BoomBoomMaker
+            BoomBoomMaker-macOS.tar.gz
+
+  # ---------------------------------------------------------------------------
+  # GitHub Release (only on version tags: v1.10.0, v1.11.0, …)
+  # ---------------------------------------------------------------------------
+  release:
+    name: Publish Release
+    needs: [build-windows, build-linux, build-macos]
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Flatten artifacts
+        run: |
+          mkdir -p dist
+          find artifacts -type f \( -name '*.exe' -o -name '*.zip' -o -name '*.tar.gz' -o -name 'BoomBoomMaker' \) -exec cp {} dist/ \;
+          ls -la dist/
+
+      - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/BoomBoomMaker-windows.zip
+          files: dist/*
+          generate_release_notes: true
+          draft: false
+          prerelease: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
