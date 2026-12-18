@@ -1,165 +1,257 @@
-name: Build BOOM BOOM MAKER
-
-on:
-  push:
-    branches: [main, master]
-    tags:
-      - "v*"
-  pull_request:
-    branches: [main, master]
-  workflow_dispatch:
-
-env:
-  CARGO_TERM_COLOR: always
-  APP_NAME: BoomBoomMaker
-
-jobs:
-  # ---------------------------------------------------------------------------
-  # Windows — primary release target (standalone .exe)
-  # ---------------------------------------------------------------------------
-  build-windows:
-    name: Windows
-    runs-on: windows-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: x86_64-pc-windows-msvc
-
-      - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
-
-      - name: Build release
-        run: cargo build --release
-        shell: bash
-
-      - name: Package
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path release | Out-Null
-          Copy-Item target\release\boom_boom_maker.exe release\BoomBoomMaker.exe
-          if (Test-Path output) { Copy-Item -Recurse output release\examples }
-          if (Test-Path README.md) { Copy-Item README.md release\ }
-          if (Test-Path LICENSE) { Copy-Item LICENSE release\ }
-          Compress-Archive -Path release\* -DestinationPath BoomBoomMaker-Windows.zip -Force
-          Get-ChildItem release, BoomBoomMaker-Windows.zip
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: BoomBoomMaker-Windows
-          path: |
-            release/BoomBoomMaker.exe
-            BoomBoomMaker-Windows.zip
-          if-no-files-found: error
-
-  # ---------------------------------------------------------------------------
-  # Linux
-  # ---------------------------------------------------------------------------
-  build-linux:
-    name: Linux
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
-
-      - name: Build release
-        run: cargo build --release
-
-      - name: Package
-        run: |
-          mkdir -p release
-          cp target/release/boom_boom_maker release/BoomBoomMaker
-          chmod +x release/BoomBoomMaker
-          [ -d output ] && cp -r output release/examples || true
-          [ -f README.md ] && cp README.md release/ || true
-          [ -f LICENSE ] && cp LICENSE release/ || true
-          tar -czvf BoomBoomMaker-Linux.tar.gz -C release .
-          ls -la release BoomBoomMaker-Linux.tar.gz
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: BoomBoomMaker-Linux
-          path: |
-            release/BoomBoomMaker
-            BoomBoomMaker-Linux.tar.gz
-
-  # ---------------------------------------------------------------------------
-  # macOS
-  # ---------------------------------------------------------------------------
-  build-macos:
-    name: macOS
-    runs-on: macos-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
-
-      - name: Build release
-        run: cargo build --release
-
-      - name: Package
-        run: |
-          mkdir -p release
-          cp target/release/boom_boom_maker release/BoomBoomMaker
-          chmod +x release/BoomBoomMaker
-          [ -d output ] && cp -r output release/examples || true
-          [ -f README.md ] && cp README.md release/ || true
-          [ -f LICENSE ] && cp LICENSE release/ || true
-          tar -czvf BoomBoomMaker-macOS.tar.gz -C release .
-          ls -la release BoomBoomMaker-macOS.tar.gz
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: BoomBoomMaker-macOS
-          path: |
-            release/BoomBoomMaker
-            BoomBoomMaker-macOS.tar.gz
-
-  # ---------------------------------------------------------------------------
-  # GitHub Release (only on version tags: v1.10.0, v1.11.0, …)
-  # ---------------------------------------------------------------------------
-  release:
-    name: Publish Release
-    needs: [build-windows, build-linux, build-macos]
-    runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/v')
-    permissions:
-      contents: write
-    steps:
-      - name: Download all artifacts
-        uses: actions/download-artifact@v4
-        with:
-          path: artifacts
-
-      - name: Flatten artifacts
-        run: |
-          mkdir -p dist
-          find artifacts -type f \( -name '*.exe' -o -name '*.zip' -o -name '*.tar.gz' -o -name 'BoomBoomMaker' \) -exec cp {} dist/ \;
-          ls -la dist/
-
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          files: dist/*
-          generate_release_notes: true
-          draft: false
-          prerelease: false
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+name: Build BOOM BOOM MAKER\
+\
+on:\
+&#x20; push:\
+&#x20;   branches: [main, master]\
+&#x20;   tags:\
+&#x20;     \- "v\*"\
+&#x20; pull_request:\
+&#x20;   branches: [main, master]\
+&#x20; workflow_dispatch:\
+\
+permissions:\
+&#x20; contents: read\
+\
+env:\
+&#x20; CARGO_TERM_COLOR: always\
+&#x20; APP_NAME: BoomBoomMaker\
+\
+jobs:\
+&#x20; build-windows:\
+&#x20;   name: Windows\
+&#x20;   runs-on: windows-latest\
+&#x20;   steps:\
+&#x20;     \- name: Checkout (attempt 1)\
+&#x20;       id: checkout\
+&#x20;       uses: actions/checkout\@v4\
+&#x20;       continue-on-error: true\
+\
+&#x20;     \- name: Checkout (retry)\
+&#x20;       if: steps.checkout.outcome == 'failure'\
+&#x20;       uses: actions/checkout\@v4\
+&#x20;       with:\
+&#x20;         fetch-depth: 1\
+\
+&#x20;     \- name: Install Rust toolchain\
+&#x20;       uses: dtolnay/rust-toolchain\@stable\
+&#x20;       with:\
+&#x20;         targets: x86_64-pc-windows-msvc\
+\
+&#x20;     \- name: Cache cargo\
+&#x20;       uses: Swatinem/rust-cache\@v2\
+\
+&#x20;     \- name: Build release\
+&#x20;       run: cargo build --release\
+\
+&#x20;     \- name: Package\
+&#x20;       shell: pwsh\
+&#x20;       run: |\
+&#x20;         New-Item -ItemType Directory -Force -Path release | Out-Null\
+\
+&#x20;         if (!(Test-Path "target\release\boom_boom_maker.exe")) {\
+&#x20;           throw "Windows executable not found!"\
+&#x20;         }\
+\
+&#x20;         Copy-Item target\release\boom_boom_maker.exe release\BoomBoomMaker.exe\
+\
+&#x20;         if (Test-Path output) {\
+&#x20;           Copy-Item -Recurse output release\examples\
+&#x20;         }\
+\
+&#x20;         if (Test-Path README.md) {\
+&#x20;           Copy-Item README.md release\\\
+&#x20;         }\
+\
+&#x20;         if (Test-Path LICENSE) {\
+&#x20;           Copy-Item LICENSE release\\\
+&#x20;         }\
+\
+&#x20;         Compress-Archive -Path release\\\* -DestinationPath BoomBoomMaker-Windows.zip -Force\
+&#x20;         Get-ChildItem release, BoomBoomMaker-Windows.zip\
+\
+&#x20;     \- name: Upload artifact\
+&#x20;       uses: actions/upload-artifact\@v4\
+&#x20;       with:\
+&#x20;         name: BoomBoomMaker-Windows\
+&#x20;         path: |\
+&#x20;           release/BoomBoomMaker.exe\
+&#x20;           BoomBoomMaker-Windows.zip\
+&#x20;         if-no-files-found: error\
+&#x20;         retention-days: 14\
+\
+&#x20; build-linux:\
+&#x20;   name: Linux\
+&#x20;   runs-on: ubuntu-latest\
+&#x20;   steps:\
+&#x20;     \- name: Checkout (attempt 1)\
+&#x20;       id: checkout\
+&#x20;       uses: actions/checkout\@v4\
+&#x20;       continue-on-error: true\
+\
+&#x20;     \- name: Checkout (retry)\
+&#x20;       if: steps.checkout.outcome == 'failure'\
+&#x20;       uses: actions/checkout\@v4\
+&#x20;       with:\
+&#x20;         fetch-depth: 1\
+\
+&#x20;     \- name: Install Rust toolchain\
+&#x20;       uses: dtolnay/rust-toolchain\@stable\
+\
+&#x20;     \- name: Cache cargo\
+&#x20;       uses: Swatinem/rust-cache\@v2\
+\
+&#x20;     \- name: Build release\
+&#x20;       run: cargo build --release\
+\
+&#x20;     \- name: Package\
+&#x20;       shell: bash\
+&#x20;       run: |\
+&#x20;         set -e\
+&#x20;         mkdir -p release\
+\
+&#x20;         if [ ! -f target/release/boom_boom_maker ]; then\
+&#x20;           echo "Linux executable not found!"\
+&#x20;           exit 1\
+&#x20;         fi\
+\
+&#x20;         cp target/release/boom_boom_maker release/BoomBoomMaker-Linux\
+&#x20;         chmod +x release/BoomBoomMaker-Linux\
+\
+&#x20;         if [ -d output ]; then\
+&#x20;           cp -r output release/examples\
+&#x20;         fi\
+\
+&#x20;         if [ -f README.md ]; then\
+&#x20;           cp README.md release/\
+&#x20;         fi\
+\
+&#x20;         if [ -f LICENSE ]; then\
+&#x20;           cp LICENSE release/\
+&#x20;         fi\
+\
+&#x20;         tar -czvf BoomBoomMaker-Linux.tar.gz -C release .\
+&#x20;         ls -lah release\
+&#x20;         ls -lah BoomBoomMaker-Linux.tar.gz\
+\
+&#x20;     \- name: Upload artifact\
+&#x20;       uses: actions/upload-artifact\@v4\
+&#x20;       with:\
+&#x20;         name: BoomBoomMaker-Linux\
+&#x20;         path: |\
+&#x20;           release/BoomBoomMaker-Linux\
+&#x20;           BoomBoomMaker-Linux.tar.gz\
+&#x20;         if-no-files-found: error\
+&#x20;         retention-days: 14\
+\
+&#x20; build-macos:\
+&#x20;   name: macOS\
+&#x20;   runs-on: macos-latest\
+&#x20;   steps:\
+&#x20;     \- name: Checkout (attempt 1)\
+&#x20;       id: checkout\
+&#x20;       uses: actions/checkout\@v4\
+&#x20;       continue-on-error: true\
+\
+&#x20;     \- name: Checkout (retry)\
+&#x20;       if: steps.checkout.outcome == 'failure'\
+&#x20;       uses: actions/checkout\@v4\
+&#x20;       with:\
+&#x20;         fetch-depth: 1\
+\
+&#x20;     \- name: Install Rust toolchain\
+&#x20;       uses: dtolnay/rust-toolchain\@stable\
+\
+&#x20;     \- name: Cache cargo\
+&#x20;       uses: Swatinem/rust-cache\@v2\
+\
+&#x20;     \- name: Build release\
+&#x20;       run: cargo build --release\
+\
+&#x20;     \- name: Package\
+&#x20;       shell: bash\
+&#x20;       run: |\
+&#x20;         set -e\
+&#x20;         mkdir -p release\
+\
+&#x20;         if [ ! -f target/release/boom_boom_maker ]; then\
+&#x20;           echo "macOS executable not found!"\
+&#x20;           exit 1\
+&#x20;         fi\
+\
+&#x20;         cp target/release/boom_boom_maker release/BoomBoomMaker-macOS\
+&#x20;         chmod +x release/BoomBoomMaker-macOS\
+\
+&#x20;         if [ -d output ]; then\
+&#x20;           cp -r output release/examples\
+&#x20;         fi\
+\
+&#x20;         if [ -f README.md ]; then\
+&#x20;           cp README.md release/\
+&#x20;         fi\
+\
+&#x20;         if [ -f LICENSE ]; then\
+&#x20;           cp LICENSE release/\
+&#x20;         fi\
+\
+&#x20;         tar -czvf BoomBoomMaker-macOS.tar.gz -C release .\
+&#x20;         ls -lah release\
+&#x20;         ls -lah BoomBoomMaker-macOS.tar.gz\
+\
+&#x20;     \- name: Upload artifact\
+&#x20;       uses: actions/upload-artifact\@v4\
+&#x20;       with:\
+&#x20;         name: BoomBoomMaker-macOS\
+&#x20;         path: |\
+&#x20;           release/BoomBoomMaker-macOS\
+&#x20;           BoomBoomMaker-macOS.tar.gz\
+&#x20;         if-no-files-found: error\
+&#x20;         retention-days: 14\
+\
+&#x20; release:\
+&#x20;   name: Publish Release\
+&#x20;   needs:\
+&#x20;     \- build-windows\
+&#x20;     \- build-linux\
+&#x20;     \- build-macos\
+&#x20;   runs-on: ubuntu-latest\
+&#x20;   if: startsWith(github.ref, 'refs/tags/v')\
+&#x20;   permissions:\
+&#x20;     contents: write\
+\
+&#x20;   steps:\
+&#x20;     \- name: Download all artifacts\
+&#x20;       uses: actions/download-artifact\@v4\
+&#x20;       with:\
+&#x20;         path: artifacts\
+\
+&#x20;     \- name: Prepare release files\
+&#x20;       shell: bash\
+&#x20;       run: |\
+&#x20;         set -e\
+&#x20;         mkdir -p dist\
+\
+&#x20;         find artifacts -type f \\\
+&#x20;           \\( -name '\*.exe' \\\
+&#x20;           -o -name '\*.zip' \\\
+&#x20;           -o -name '\*.tar.gz' \\\
+&#x20;           -o -name 'BoomBoomMaker-Linux' \\\
+&#x20;           -o -name 'BoomBoomMaker-macOS' \\) \\\
+&#x20;           -exec cp {} dist/ \\;\
+\
+&#x20;         echo "Release files:"\
+&#x20;         ls -lah dist/\
+\
+&#x20;         if [ -z "$(ls -A dist)" ]; then\
+&#x20;           echo "No release files found!"\
+&#x20;           exit 1\
+&#x20;         fi\
+\
+&#x20;     \- name: Create GitHub Release\
+&#x20;       uses: softprops/action-gh-release\@v2\
+&#x20;       with:\
+&#x20;         files: dist/\*\
+&#x20;         generate_release_notes: true\
+&#x20;         draft: false\
+&#x20;         prerelease: false\
+&#x20;       env:\
+&#x20;         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
